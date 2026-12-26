@@ -30,23 +30,44 @@ function status(){
   const el=$('#status');if(!el)return;
   el.textContent=mode==='wait'?'Menyambungkan penyimpanan…':mode==='local'?'Tersimpan di perangkat ini saja':Object.keys(store.dirty).length?'Menyimpan…':'Tersimpan di akunmu';
 }
+let unsub=null,linking=null;
+function listen(c){
+  col=c;synced=false;mode='wait';
+  const slow=setTimeout(()=>{if(mode==='wait'){mode='local';status()}},10000);
+  unsub=col.onSnapshot(snap=>{
+    if(linking){if(snap.metadata.fromCache)return;link(snap)}
+    let changed=false;const seen={};
+    snap.docs.forEach(d=>{seen[d.id]=1;if(d.id in store.dirty)return;const v=JSON.stringify(d.data());if(v!==JSON.stringify(store.docs[d.id])){store.docs[d.id]=JSON.parse(v);changed=true}});
+    if(!snap.metadata.fromCache){
+      Object.keys(store.docs).forEach(id=>{if(!seen[id]&&!(id in store.dirty)){delete store.docs[id];changed=true}});
+      clearTimeout(slow);synced=true;mode='cloud';Object.keys(store.dirty).forEach(flush);
+    }
+    if(changed){persist();if(!drag&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName))render(true)}
+    status();
+  },()=>{clearTimeout(slow);mode='local';status()});
+}
+// pertama kali masuk: gabungkan catatan di HP dengan yang sudah ada di akun
+function merge(a,b){const out={...a,...b};
+  for(const k of ['note','rangkuman','refleksi','sumber'])if(a[k]&&b[k]!=null){out[k]=a[k].includes(b[k])?a[k]:b[k].includes(a[k])?b[k]:a[k]+'\n'+b[k]}
+  if(a.hl||b.hl)out.hl={...b.hl,...a.hl};if(a.tags||b.tags)out.tags=[...new Set([...(a.tags||[]),...(b.tags||[])])];return out}
+function link(snap){
+  const server={};snap.docs.forEach(d=>server[d.id]=d.data());
+  store.dirty={};
+  for(const id of Object.keys(store.docs)){if(server[id])store.docs[id]=merge(JSON.parse(JSON.stringify(server[id])),store.docs[id]);store.dirty[id]=Date.now()}
+  store.owner=linking;linking=null;persist();render(true);
+}
+window.akun={
+  masuk(c,uid){unsub?.();if(store.owner&&store.owner!==uid){store={docs:{},dirty:{}};persist()}linking=store.owner?null:uid;listen(c);render(true)},
+  keluar(){if(Object.keys(store.dirty).length)return false;unsub?.();unsub=col=linking=null;synced=false;mode='local';store={docs:{},dirty:{}};persist();render();return true},
+  belumTersimpan:()=>Object.keys(store.dirty).length,toast:m=>toast(m)
+};
 async function connect(){
   const slow=setTimeout(()=>{if(mode==='wait'){mode='local';status()}},10000);
   try{
     const c=window.claude;if(!c)throw 0;
     const [db,user]=await Promise.all([c.use('db'),c.use('user')]);
     const uid=user&&await user.id();if(!db||!uid)throw 0;
-    col=db.collection('data/users/'+uid);
-    col.onSnapshot(snap=>{
-      let changed=false;const seen={};
-      snap.docs.forEach(d=>{seen[d.id]=1;if(d.id in store.dirty)return;const v=JSON.stringify(d.data());if(v!==JSON.stringify(store.docs[d.id])){store.docs[d.id]=JSON.parse(v);changed=true}});
-      if(!snap.metadata.fromCache){
-        Object.keys(store.docs).forEach(id=>{if(!seen[id]&&!(id in store.dirty)){delete store.docs[id];changed=true}});
-        clearTimeout(slow);synced=true;mode='cloud';Object.keys(store.dirty).forEach(flush);
-      }
-      if(changed){persist();if(!drag&&!/TEXTAREA|INPUT/.test(document.activeElement?.tagName))render(true)}
-      status();
-    },()=>{mode='local';status()});
+    clearTimeout(slow);listen(db.collection('data/users/'+uid));
   }catch(e){clearTimeout(slow);mode='local';status()}
 }
 
@@ -91,9 +112,9 @@ function garden(){
     h+=`<p class="stats" style="margin-top:18px">${total} ayat dipahami di ${ids.length} surah</p><div class="garden">`+
     ids.sort((a,b)=>a-b).map(k=>{const s=m[k],n=s.notes.length;return `<a class="plot" href="#s-${k}">${plant(n,s.sum,s.ref,+k)}<b>${esc(META[k-1][0])}</b><span>${n}/${META[k-1][3]} ayat</span></a>`}).join('')+'</div>';
   }
-  h+=`<h2>Cadangan catatan</h2><p class="muted">Simpan salinan catatanmu sesekali, atau pindahkan ke perangkat lain.</p><p class="row" style="margin-top:10px"><button class="btn ghost" id="backup">Cadangkan</button><label class="btn ghost" for="restore" style="cursor:pointer">Pulihkan</label><input type="file" id="restore" accept=".json,application/json" hidden></p>`;
+  h+=`<h2>Cadangan catatan</h2><p class="muted">Simpan salinan catatanmu sesekali, atau pindahkan ke perangkat lain.</p><p class="row" style="margin-top:10px"><button class="btn ghost" id="backup">Cadangkan</button><label class="btn ghost" for="restore" style="cursor:pointer">Pulihkan</label><input type="file" id="restore" accept=".json,application/json" hidden></p><div id="akun"></div>`;
   view.innerHTML=h;
-  $('#backup').onclick=backup;$('#restore').onchange=e=>restore(e.target.files[0]);
+  window.akunUI?.();$('#backup').onclick=backup;$('#restore').onchange=e=>restore(e.target.files[0]);
 }
 async function backup(){
   if(!Object.keys(store.docs).length)return toast('Belum ada catatan untuk dicadangkan.');
