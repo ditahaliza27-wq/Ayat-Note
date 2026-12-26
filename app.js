@@ -99,21 +99,78 @@ const view=$('#view');let cache={},cur=null,page=0,pen=null,openV=null,filter=nu
 const head=(t,sub)=>`<div class="status" id="status"></div><h1>${t}</h1>${sub?`<p class="muted">${sub}</p>`:''}`;
 const go=h=>{if(location.hash===h)render();else location.hash=h};
 
+/* ---------- perjalanan taman ---------- */
+const JUZ={1:'1',2:'2–3',3:'4',4:'5–6',5:'7',6:'8',7:'9',8:'10',9:'11',11:'12',12:'13',15:'14',17:'15',18:'16',21:'17',23:'18',25:'19',27:'20',29:'21',33:'22',36:'23',39:'24',41:'25',46:'26',51:'27',58:'28',67:'29',78:'30'};
+const STEP=124,TOPPAD=110,BOTPAD=150;
+const svg=(vb,body)=>`<svg viewBox="${vb}" aria-hidden="true">${body}</svg>`;
+const DECO=[
+ // kurma
+ svg('0 0 44 60','<path d="M22 58Q19 38 23 22" stroke="#8a6a48" stroke-width="4" fill="none"/><g fill="#6f8152"><path d="M23 22Q10 10 2 24Q14 17 23 24z"/><path d="M23 22Q34 8 43 22Q31 16 23 24z"/><path d="M23 22Q14 2 4 8Q17 10 22 24z"/><path d="M23 22Q30 1 41 7Q28 10 24 24z"/></g><g fill="#c99a45"><circle cx="20" cy="26" r="2.6"/><circle cx="26" cy="27" r="2.6"/></g>'),
+ // semak
+ svg('0 0 44 30','<g fill="#96a56c"><circle cx="12" cy="20" r="10"/><circle cx="32" cy="21" r="9"/></g><circle cx="22" cy="15" r="12" fill="#7d8f5a"/>'),
+ // bulan sabit dan bintang
+ svg('0 0 44 40','<path d="M24 6a15 15 0 1 0 12 24A17 17 0 0 1 24 6z" fill="#d8b566"/><path d="M36 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#d8b566"/>'),
+ // lentera
+ svg('0 0 30 52','<path d="M15 0v8" stroke="#8a6a48" stroke-width="2"/><path d="M8 14l7-7 7 7z" fill="#a4603f"/><path d="M8 14h14l4 14-6 14H10L4 28z" fill="#f2dca0" stroke="#a4603f" stroke-width="2"/><path d="M15 14v28M4 28h22" stroke="#a4603f"/><path d="M11 45h8" stroke="#a4603f" stroke-width="3"/>'),
+ // bunga kecil
+ svg('0 0 44 30','<path d="M10 29V17M24 29V11M36 29V20" stroke="#5f6f46" stroke-width="2"/><circle cx="10" cy="15" r="5" fill="#d9a08a"/><circle cx="24" cy="9" r="6" fill="#d8b566"/><circle cx="36" cy="18" r="4.5" fill="#d9a08a"/><g fill="#fcf8ee"><circle cx="10" cy="15" r="1.6"/><circle cx="24" cy="9" r="2"/><circle cx="36" cy="18" r="1.4"/></g>')];
+const arch=svg('0 0 48 52','<path d="M5 50V24Q5 12 24 3Q43 12 43 24V50" fill="#fcf8ee" stroke="#c99a45" stroke-width="2.5"/><path d="M13 50V27Q13 19 24 13Q35 19 35 27V50" fill="#e9dfc8" stroke="#8a6a48" stroke-width="1.2"/><path d="M1 50h46" stroke="#8a6a48" stroke-width="3"/>');
+const gate=svg('0 0 140 82','<g fill="#e9dfc8" stroke="#8a6a48" stroke-width="1.6"><path d="M16 80V30h14v50M110 80V30h14v50"/><path d="M14 30q9-18 18 0zM108 30q9-18 18 0z" fill="#c99a45"/><path d="M38 80V48h64v32"/><path d="M42 48Q42 26 70 14Q98 26 98 48z" fill="#96a56c"/><path d="M58 80V66q0-10 12-15q12 5 12 15v14" fill="#fcf8ee"/></g><path d="M70 14V6" stroke="#8a6a48" stroke-width="2"/><path d="M72 1a5 5 0 1 0 3 7a6 6 0 0 1-3-7z" fill="#c99a45"/><path d="M4 80h132" stroke="#8a6a48" stroke-width="3"/>');
+const lockIcon=svg('0 0 16 16','<path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="7" width="10" height="7.5" rx="2" fill="currentColor"/>');
+const stage=(x,n)=>x.ref?'Ada kupu-kupu':x.sum?'Berbunga':n>1?'Rimbun':'Tunas';
+function progress(m){
+  const done=k=>!!m[k]&&!!(m[k].notes.length||m[k].sum||m[k].ref);
+  let active=1;while(active<=114&&done(active))active++;
+  return {done,active:active>114?0:active};
+}
+function journey(m){
+  const {done,active}=progress(m),H=TOPPAD+113*STEP+BOTPAD;
+  const X=k=>k%2?28:72, Y=k=>H-BOTPAD-(k-1)*STEP;
+  let road=`M50 ${H-78}C50 ${H-112} ${X(1)} ${Y(1)+54} ${X(1)} ${Y(1)}`,nodes='',deco='';
+  for(let k=1;k<=114;k++){
+    const x=X(k),y=Y(k),side=x<50?'kiri':'kanan',isDone=done(k),isActive=k===active,open=isDone||k===1||done(k-1);
+    if(k<114)road+=`C${x} ${y-STEP/2} ${X(k+1)} ${Y(k+1)+STEP/2} ${X(k+1)} ${Y(k+1)}`;
+    const s=m[k],n=s?s.notes.length:0;
+    const cls=isDone?'selesai':isActive?'aktif':open?'terbuka':'kunci';
+    const sub=isDone?`${stage(s,n)} · ${n}/${META[k-1][3]} ayat`:isActive?'Sedang dikerjakan':open?'Sudah terbuka':'';
+    const growth=isDone?plant(n||1,s.sum||s.ref,s.ref,k):isActive?plant(0,false,false,k):'';
+    const name=`${k}. ${META[k-1][0]}`;
+    const tag=open?'a':'div';
+    nodes+=`<${tag} class="node ${cls} ${side}" style="left:${x}%;top:${y}px" ${open?`href="#s-${k}" data-node="${k}" aria-label="${esc(name+(sub?', '+sub:''))}"`:`aria-label="${esc(name)}, terkunci"`}>
+      ${growth?`<span class="tumbuh">${growth}</span>`:''}<span class="bulat">${k}</span>${isDone?'<span class="tanda cek">✓</span>':!open?`<span class="tanda">${lockIcon}</span>`:''}
+      <span class="nama">${isActive?'<em>Kamu di sini</em>':''}<b>${esc(name)}</b>${sub?`<small>${sub}</small>`:''}</span></${tag}>`;
+    const edge=x<50?'left':'right';
+    if(JUZ[k])deco+=`<span class="juz" style="${edge}:4px;top:${y-30}px">${arch}<b>Juz ${JUZ[k]}</b></span>`;
+    if(k<114)deco+=`<span class="hias" style="${k%4<2?'left':'right'}:6px;top:${y-STEP/2-24}px">${DECO[k%DECO.length]}</span>`;
+  }
+  return `<div id="jalur" tabindex="0" aria-label="Jalur perjalanan 114 surah"><div class="peta" style="height:${H}px">
+    <svg class="jalan" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="tanah" d="${road}"/><path class="putus" d="${road}"/></svg>
+    ${deco}<span class="gerbang" style="top:${H-92}px">${gate}</span>${nodes}</div></div>`;
+}
+function placeJourney(keepTop){
+  const box=$('#jalur');if(!box)return;
+  if(keepTop!=null){box.scrollTop=keepTop;return}
+  const el=$('.node.aktif',box);
+  box.scrollTop=el?el.offsetTop-box.clientHeight*.62:0;
+}
+function openNode(k){
+  const nums=Object.keys(store.docs).map(x=>x.match(new RegExp(`^v${k}_(\\d+)$`))).filter(Boolean).map(x=>+x[1]).filter(a=>get(`v${k}_${a}`).note?.trim()).sort((a,b)=>a-b);
+  cur=k;page=nums.length?Math.floor((nums[0]-1)/PER):0;jump=nums[0]||null;openV=null;pen=null;editF=null;
+  history.pushState(null,'','#s-'+k);render();if(!jump)scrollTo(0,0);
+}
 function garden(){
   const m=stats(),ids=Object.keys(m),total=ids.reduce((a,k)=>a+m[k].notes.length,0);
   const last=get('meta').last;
   let h=head('AyatNote','Tiap ayat yang kamu pahami menumbuhkan sehelai daun.');
   h+='<button data-cover class="muted" style="text-decoration:underline;margin-top:4px;min-height:32px">Lihat sampul</button>';
   h+=`<p class="row" style="margin-top:14px"><a class="btn" style="text-decoration:none" href="#s-${last||1}">${last?'Lanjutkan '+esc(META[last-1][0]):'Mulai dari Al-Fatihah'}</a><a class="btn ghost" style="text-decoration:none" href="#quran">Pilih surah</a></p>`;
-  if(!ids.length){
-    h+=`<h2>Potmu masih menunggu</h2><p class="muted">Begini tanamanmu akan tumbuh. Ini contoh, belum dihitung sebagai catatanmu.</p><div class="garden">`+
-    [[1,0,0,'Tunas','catatan pertama'],[7,0,0,'Rimbun','banyak ayat'],[7,1,0,'Berbunga','surah dirangkum'],[7,1,1,'Ada kupu-kupu','sudah refleksi']].map((p,i)=>`<div class="plot">${plant(p[0],p[1],p[2],i)}<b>${p[3]}</b><span>${p[4]}</span></div>`).join('')+'</div>';
-  }else{
-    h+=`<p class="stats" style="margin-top:18px">${total} ayat dipahami di ${ids.length} surah</p><div class="garden">`+
-    ids.sort((a,b)=>a-b).map(k=>{const s=m[k],n=s.notes.length;return `<a class="plot" href="#s-${k}">${plant(n,s.sum,s.ref,+k)}<b>${esc(META[k-1][0])}</b><span>${n}/${META[k-1][3]} ayat</span></a>`}).join('')+'</div>';
-  }
+  h+=`<h2>Perjalanan Tamanmu</h2><p class="muted">Berjalanlah surah demi surah. Tiap catatanmu menumbuhkan tanaman di sepanjang jalan.</p>`;
+  if(ids.length)h+=`<p class="stats">${total} ayat dipahami</p>`;
+  h+=journey(m);
   h+=`<h2>Cadangan catatan</h2><p class="muted">Simpan salinan catatanmu sesekali, atau pindahkan ke perangkat lain.</p><p class="row" style="margin-top:10px"><button class="btn ghost" id="backup">Cadangkan</button><label class="btn ghost" for="restore" style="cursor:pointer">Pulihkan</label><input type="file" id="restore" accept=".json,application/json" hidden></p><div id="akun"></div>`;
+  const keepTop=$('#jalur')?.scrollTop;
   view.innerHTML=h;
+  placeJourney(keepTop);
   window.akunUI?.();$('#backup').onclick=backup;$('#restore').onchange=e=>restore(e.target.files[0]);
 }
 async function backup(){
@@ -294,6 +351,7 @@ document.addEventListener('click',e=>{
   if(el=q('[data-goto]')){const [s,n]=el.dataset.goto.split(':').map(Number);cur=s;page=Math.floor((n-1)/PER);jump=n;openV=null;history.replaceState(null,'','#s-'+s);render(true);return}
   if(el=q('[data-date]')){$('#ld').value=el.dataset.date;return}
   if(el=q('[data-del]')){const k=el.dataset.del;if(confirmDel===k){confirmDel=null;save(k,null)}else confirmDel=k;letters();return}
+  if(el=q('[data-node]')){e.preventDefault();openNode(+el.dataset.node);return}
   const act=q('[data-act]')?.dataset.act;if(!act)return;
   if(act==='open'){const p=openV;openV=a;if(p)redrawVerse(p);redrawVerse(a);$('#n'+a).focus({preventScroll:true})}
   if(act==='close'){openV=null;redrawVerse(a)}
